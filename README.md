@@ -94,3 +94,25 @@ one `date`, and shell built-ins for everything else.
 ## License
 
 MIT
+
+## Releases
+
+Tagged versions are published as [GitHub Releases](https://github.com/Huynha1/claude-statusline/releases),
+each with `statusline.sh` attached. To install a specific version:
+
+```sh
+curl -Lo ~/.claude/statusline.sh \
+  https://github.com/Huynha1/claude-statusline/releases/latest/download/statusline.sh
+chmod +x ~/.claude/statusline.sh
+```
+
+Releases are cut automatically by `.github/workflows/release.yml` when a version
+tag is pushed. The workflow checks the script's syntax and verifies the tag
+matches the `# Version:` line in `statusline.sh`, so bump that first:
+
+```sh
+git tag -a v1.1.0 -m "Describe the change"
+git push origin v1.1.0
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for the history.

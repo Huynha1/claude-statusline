@@ -1,4 +1,5 @@
 #!/bin/sh
+# Version: 1.0.0
 # Claude Code status line: directory · git branch · model | context + plan usage bars.
 #
 # Receives a JSON blob describing the session on stdin. Claude Code exports the
