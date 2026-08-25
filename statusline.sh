@@ -1,0 +1,206 @@
+#!/bin/sh
+# Claude Code status line: directory · git branch · model | context + plan usage bars.
+#
+# Receives a JSON blob describing the session on stdin. Claude Code exports the
+# terminal size as COLUMNS/LINES (it captures our stdout, so tput can't see the
+# terminal); segments are packed to that width and wrap onto extra rows rather
+# than being clipped. Each printed line renders as its own row.
+#
+# Kept fork-light on purpose — it runs on every render. One jq, one date, one
+# git; everything else is shell built-ins.
+
+BAR_WIDTH=10
+# Rate-limit bars run at 75% of the context bar (rounded up).
+RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
+
+input=$(cat)
+
+cols=${COLUMNS:-80}
+[ "$cols" -gt 0 ] 2>/dev/null || cols=80
+
+E=$(printf '\033')
+R="${E}[0m"
+DIM="${E}[2m"
+
+# jq isn't guaranteed to be on PATH in the status line's shell.
+JQ=$(command -v jq 2>/dev/null) || JQ=""
+[ -n "$JQ" ] || for c in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq "$HOME/opt/anaconda3/bin/jq"; do
+  [ -x "$c" ] && JQ=$c && break
+done
+
+grep_str() {
+  printf '%s' "$input" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n1 | sed 's/.*:[[:space:]]*"//; s/"$//'
+}
+
+if [ -n "$JQ" ]; then
+  # Percentages arrive as floats often enough (e.g. 28.000000000000004) that they
+  # must be rounded here — shell arithmetic rejects a non-integer. Fields are
+  # joined on US (\037) rather than tab: `read` collapses runs of tab, which
+  # would silently shift every field after an empty one.
+  fields=$(printf '%s' "$input" | "$JQ" -r '
+    def num: if . == null then "" else (round | tostring) end;
+    [ .model.display_name // ""
+    , .workspace.current_dir // .cwd // ""
+    , (.context_window.used_percentage | num)
+    , (.context_window.total_input_tokens | num)
+    , (.context_window.context_window_size | num)
+    , (.rate_limits.five_hour.used_percentage | num)
+    , (.rate_limits.five_hour.resets_at | num)
+    , (.rate_limits.seven_day.used_percentage | num)
+    , (.rate_limits.seven_day.resets_at | num)
+    ] | join("")')
+  IFS=$(printf '\037')
+  read -r model dir ctx ctx_used ctx_max h5 h5_at d7 d7_at <<EOF
+$fields
+EOF
+  unset IFS
+else
+  model=$(grep_str display_name)
+  dir=$(grep_str current_dir)
+  ctx=""; ctx_used=""; ctx_max=""; h5=""; h5_at=""; d7=""; d7_at=""
+fi
+
+now=$(date +%s)
+
+# Time until an epoch timestamp, as a compact "3d" / "17h" / "45m" / "<1m".
+countdown() {
+  at=${1%%.*}
+  [ -n "$at" ] || return 0
+  left=$(( at - now )) 2>/dev/null || return 0
+  [ "$left" -gt 0 ] 2>/dev/null || return 0
+  if [ "$left" -ge 86400 ]; then printf '%dd' $(( left / 86400 ))
+  elif [ "$left" -ge 3600 ]; then printf '%dh' $(( left / 3600 ))
+  elif [ "$left" -ge 60 ]; then printf '%dm' $(( left / 60 ))
+  else printf '<1m'
+  fi
+}
+
+# Token counts, abbreviated: 512 / 41k / 1M / 1.5M.
+fmt_tokens() {
+  n=${1%%.*}
+  [ -n "$n" ] || return 0
+  [ "$n" -ge 0 ] 2>/dev/null || return 0
+  if [ "$n" -ge 1000000 ]; then
+    frac=$(( (n % 1000000) / 100000 ))
+    if [ "$frac" -gt 0 ]; then printf '%d.%dM' $(( n / 1000000 )) "$frac"
+    else printf '%dM' $(( n / 1000000 ))
+    fi
+  elif [ "$n" -ge 1000 ]; then printf '%dk' $(( n / 1000 ))
+  else printf '%d' "$n"
+  fi
+}
+
+# Keep the rightmost $2 columns of $1, marking the cut with an ellipsis.
+trim_left() {
+  s=$1 max=$2
+  if [ "$max" -lt 2 ]; then OUT=''; return 0; fi
+  [ "${#s}" -le "$max" ] && { OUT=$s; return 0; }
+  while [ "${#s}" -gt $(( max - 1 )) ]; do s=${s#?}; done
+  OUT="…$s"
+}
+
+[ -n "$dir" ] || dir=$PWD
+case "$dir" in
+  "$HOME") short="~" ;;
+  "$HOME"/*) short="~${dir#$HOME}" ;;
+  *) short="$dir" ;;
+esac
+
+branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+
+# Build one usage segment into SEG (colored) and SEGW (display columns).
+# label_w is passed rather than measured: the emoji is one character but two
+# columns wide, so ${#label} would under-count it.
+build_usage() {
+  label=$1 label_w=$2 pct=${3%%.*} width=$4 resets=$5 extra=$6
+  SEG='' SEGW=0
+  [ -n "$pct" ] || return 0
+  [ "$pct" -ge 0 ] 2>/dev/null || return 0
+
+  if [ "$pct" -ge 85 ]; then color="${E}[31m"          # red
+  elif [ "$pct" -ge 60 ]; then color="${E}[38;5;208m"  # orange
+  elif [ "$pct" -ge 35 ]; then color="${E}[33m"        # yellow
+  else color="${E}[32m"                                # green
+  fi
+
+  filled=$(( (pct * width + 50) / 100 ))
+  [ "$filled" -lt 1 ] && [ "$pct" -gt 0 ] && filled=1
+  [ "$filled" -gt "$width" ] && filled=$width
+
+  # Braces are required: bash would otherwise read the leading UTF-8 byte of
+  # the block character as part of the variable name.
+  bar=''
+  i=0
+  while [ "$i" -lt "$filled" ]; do bar="${bar}█"; i=$((i + 1)); done
+  rest=''
+  while [ "$i" -lt "$width" ]; do rest="${rest}░"; i=$((i + 1)); done
+
+  SEG="${DIM}${label}${R}${color}${bar}${R}${E}[2;37m${rest}${R} ${color}${pct}%${R}"
+  SEGW=$(( label_w + width + 1 + ${#pct} + 1 ))
+
+  if [ -n "$extra" ]; then
+    SEG="${SEG} ${DIM}${extra}${R}"
+    SEGW=$(( SEGW + 1 + ${#extra} ))
+  fi
+
+  until=$(countdown "$resets")
+  if [ -n "$until" ]; then
+    SEG="${SEG}${DIM}·${until}${R}"
+    SEGW=$(( SEGW + 1 + ${#until} ))
+  fi
+}
+
+# --- identity: directory, branch, model ------------------------------------
+
+ident_w=0
+[ -n "$branch" ] && ident_w=$(( ident_w + 1 + ${#branch} ))
+[ -n "$model" ] && ident_w=$(( ident_w + 3 + ${#model} ))
+
+# The path yields first when the identity alone can't fit.
+trim_left "$short" $(( cols - ident_w ))
+short=$OUT
+
+ident="${E}[36m${short}${R}"
+ident_w=$(( ident_w + ${#short} ))
+[ -n "$branch" ] && ident="${ident} ${E}[33m${branch}${R}"
+[ -n "$model" ] && ident="${ident} ${E}[94m[${model}]${R}"
+
+# --- usage segments ---------------------------------------------------------
+
+ctx_of=''
+[ -n "$ctx_used" ] && [ -n "$ctx_max" ] &&
+  ctx_of="($(fmt_tokens "$ctx_used")/$(fmt_tokens "$ctx_max"))"
+
+build_usage '🧠 ' 3 "$ctx" "$BAR_WIDTH" '' "$ctx_of"; ctx_seg=$SEG ctx_w=$SEGW
+build_usage '5h ' 3 "$h5" "$RATE_BAR_WIDTH" "$h5_at" ''; h5_seg=$SEG h5_w=$SEGW
+build_usage 'wk ' 3 "$d7" "$RATE_BAR_WIDTH" "$d7_at" ''; d7_seg=$SEG d7_w=$SEGW
+
+# --- pack segments into rows ------------------------------------------------
+
+line=$ident
+line_w=$ident_w
+after_ident=1
+
+# Append a segment to the current row, or start a new row when it won't fit.
+place() {
+  seg=$1 w=$2
+  [ -n "$seg" ] || return 0
+
+  if [ "$after_ident" = 1 ]; then sep="${DIM}|${R}"; else sep="${DIM}-${R}"; fi
+
+  if [ "$line_w" -eq 0 ]; then
+    line=$seg; line_w=$w
+  elif [ $(( line_w + 3 + w )) -le "$cols" ]; then
+    line="${line} ${sep} ${seg}"; line_w=$(( line_w + 3 + w ))
+  else
+    printf '%s\n' "$line"
+    line=$seg; line_w=$w
+  fi
+  after_ident=0
+}
+
+place "$ctx_seg" "$ctx_w"
+place "$h5_seg" "$h5_w"
+place "$d7_seg" "$d7_w"
+
+[ -n "$line" ] && printf '%s\n' "$line"

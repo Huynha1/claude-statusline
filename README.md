@@ -1,0 +1,96 @@
+# claude-statusline
+
+A status line for [Claude Code](https://claude.com/claude-code) showing the working
+directory, git branch, active model, context window usage, and your plan's rate
+limits — with progress bars that recolor as they fill and reflow onto extra rows
+when the terminal is too narrow.
+
+```
+~/projects/api  main  [Opus 5] | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d
+```
+
+## What it shows
+
+| Segment | Meaning |
+|---|---|
+| `~/projects/api` | Current directory, `$HOME` collapsed to `~` |
+| `main` | Git branch, when inside a repo |
+| `[Opus 5]` | Active model — updates live when you switch with `/model` |
+| `🧠 … 28% (284k/1M)` | Context window used, with token counts against the model's window |
+| `5h … 24%·2h` | Rolling 5-hour rate limit, and time until it resets |
+| `wk … 61%·3d` | Rolling 7-day rate limit, and time until it resets |
+
+Bars and percentages share a fill-based color: green under 35%, yellow to 59%,
+orange to 84%, red at 85%+.
+
+## Install
+
+```sh
+curl -o ~/.claude/statusline.sh \
+  https://raw.githubusercontent.com/Huynha1/claude-statusline/main/statusline.sh
+chmod +x ~/.claude/statusline.sh
+```
+
+Then add the `statusLine` block from `settings.snippet.json` to `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh"
+  }
+}
+```
+
+It appears on the next render. Requires `jq` — already at `/usr/bin/jq` on
+current macOS; `apt install jq` or `brew install jq` otherwise. Without it the
+script degrades to showing just the directory and model rather than failing.
+
+## Responsive layout
+
+Claude Code captures the script's stdout, so `tput cols` cannot see the terminal.
+It instead exports the real dimensions as `COLUMNS`/`LINES` (Claude Code v2.1.153+),
+which this script reads to pack segments to the available width. Anything that
+does not fit moves to its own row instead of being clipped:
+
+```
+# 70 columns
+~/projects/api  main  [Opus 5] | 🧠 ███░░░░░░░ 28% (284k/1M)
+5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d
+```
+
+A very long path is truncated from the left with an ellipsis so the branch and
+model always stay visible. Because the script re-runs on every render, resizing
+the terminal is picked up automatically — there is no polling or resize hook.
+
+## Customizing
+
+`BAR_WIDTH` at the top of the script sets the context bar length. The rate-limit
+bars derive from it at 75%, so changing the one value rescales everything:
+
+```sh
+BAR_WIDTH=10
+RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
+```
+
+Color thresholds live in `build_usage`; the segment order is the three
+`build_usage`/`place` calls at the bottom of the file.
+
+## Implementation notes
+
+Three things that are easy to get wrong here, kept as comments in the source:
+
+- **Percentages arrive as floats.** `used_percentage` can be `28.000000000000004`.
+  Shell arithmetic rejects a non-integer, which silently makes the whole segment
+  vanish — so jq rounds every numeric field before the shell sees it.
+- **Fields are joined on `\037`, not tab.** `read` treats tab as IFS whitespace and
+  collapses runs of it, so a single empty field would shift every value after it.
+- **`"${bar}█"`, never `"$bar█"`.** Bash reads the leading UTF-8 byte of the block
+  character as part of the variable name, producing corrupt single-byte bars.
+
+The script runs on every render, so it is kept fork-light: one `jq`, one `git`,
+one `date`, and shell built-ins for everything else.
+
+## License
+
+MIT
