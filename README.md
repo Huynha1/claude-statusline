@@ -6,7 +6,7 @@ limits — with progress bars that recolor as they fill and reflow onto extra ro
 when the terminal is too narrow.
 
 ```
-Opus 5 📁 ~/projects/api [main] | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d - ⏱️ 2h14m
+Opus 5 📁 ~/projects/api [main] 📝 3 +42 -8 | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d - ⏱️ 2h14m
 ```
 
 ## What it shows
@@ -16,6 +16,7 @@ Opus 5 📁 ~/projects/api [main] | 🧠 ███░░░░░░░ 28% (284
 | `Opus 5` | Active model — updates live when you switch with `/model` |
 | `📁 ~/projects/api` | Current directory, `$HOME` collapsed to `~` |
 | `[main]` | Git branch, when inside a repo |
+| `📝 3 +42 -8` | Uncommitted files changed, lines added, lines removed |
 | `🧠 … 28% (284k/1M)` | Context window used, with token counts against the model's window |
 | `5h … 24%·2h` | Rolling 5-hour rate limit, and time until it resets |
 | `wk … 61%·3d` | Rolling 7-day rate limit, and time until it resets |
@@ -56,7 +57,7 @@ does not fit moves to its own row instead of being clipped:
 
 ```
 # 70 columns
-Opus 5 📁 ~/projects/api [main] | 🧠 ███░░░░░░░ 28% (284k/1M)
+Opus 5 📁 ~/projects/api [main] 📝 3 +42 -8 | 🧠 ███░░░░░░░ 28% (284k/1M)
 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d - ⏱️ 2h14m
 ```
 
@@ -76,6 +77,8 @@ RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
 
 Color thresholds live in `build_usage`; the segment order is the `place`
 calls at the bottom of the file.
+
+`DIFF_ICON` / `DIFF_ICON_W` do the same for the diffstat glyph.
 
 `TIMER_ICON` / `TIMER_ICON_W` set the session-timer glyph and how many columns
 it occupies. The default `⏱️` is `U+23F1 U+FE0F` — the variation selector

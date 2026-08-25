@@ -3,6 +3,27 @@
 All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-08-25
+
+### Added
+- Working-tree diffstat (`📝 3 +5 -1`) — uncommitted files changed, lines added,
+  lines removed — placed directly after the branch, so everything identifying
+  *where you are* sits before the `|` and the telemetry after it.
+- `DIFF_ICON` / `DIFF_ICON_W` constants matching the timer's.
+
+### Notes
+- The diffstat comes from `git diff --numstat HEAD` rather than the payload's
+  `total_lines_added` / `total_lines_removed`, which carry no file count. That
+  makes the three numbers self-consistent, and scoped to the working tree rather
+  than to the session.
+- `--numstat` is parsed instead of `--shortstat`: its columns are fixed, where
+  shortstat's prose drops clauses and switches between singular and plural.
+  Binary files count toward the file total and contribute no lines, matching git.
+- The segment is built before the path is trimmed, since the identity row needs
+  its width in the budget — otherwise the path would claim room the diffstat
+  then needed and the row would overflow.
+- Omitted entirely when the tree is clean or the directory is not a repository.
+
 ## [1.2.0] - 2026-08-25
 
 ### Added
@@ -46,6 +67,7 @@ Initial release.
 - Graceful degradation when `jq` is unavailable, and when `rate_limits` or
   individual fields are missing from the payload.
 
+[1.3.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.0.0

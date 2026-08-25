@@ -1,5 +1,5 @@
 #!/bin/sh
-# Version: 1.2.0
+# Version: 1.3.0
 # Claude Code status line: model · directory · git branch | context + plan usage bars.
 #
 # Receives a JSON blob describing the session on stdin. Claude Code exports the
@@ -17,6 +17,8 @@ BAR_WIDTH=10
 # narrow in your terminal, drop TIMER_ICON_W to 1 to keep the widths honest.
 TIMER_ICON=⏱️
 TIMER_ICON_W=2
+DIFF_ICON=📝
+DIFF_ICON_W=2
 # Rate-limit bars run at 75% of the context bar (rounded up).
 RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
 
@@ -129,6 +131,30 @@ esac
 
 branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
 
+# Uncommitted work against HEAD. --numstat is parsed rather than --shortstat
+# because its columns are fixed, where --shortstat's prose drops clauses and
+# switches between singular and plural. Binary files report "-" for both counts:
+# they count toward the file total but contribute no lines.
+files=0 added=0 removed=0
+if [ -n "$branch" ]; then
+  while IFS='	' read -r a r _; do
+    [ -n "$a" ] || continue
+    files=$(( files + 1 ))
+    case "$a" in *[!0-9]*) ;; *) added=$(( added + a )) ;; esac
+    case "$r" in *[!0-9]*) ;; *) removed=$(( removed + r )) ;; esac
+  done <<EOF
+$(git -C "$dir" diff --numstat HEAD 2>/dev/null)
+EOF
+fi
+
+# Rendered here because the identity row needs its width before the path is trimmed.
+# Omitted entirely when the tree is clean.
+diff_seg='' diff_w=0
+if [ "$files" -gt 0 ]; then
+  diff_seg="${DIM}${DIFF_ICON} ${R}${files} ${E}[32m+${added}${R} ${E}[31m-${removed}${R}"
+  diff_w=$(( DIFF_ICON_W + 1 + ${#files} + 1 + 1 + ${#added} + 1 + 1 + ${#removed} ))
+fi
+
 # Build one usage segment into SEG (colored) and SEGW (display columns).
 # label_w is passed rather than measured: the emoji is one character but two
 # columns wide, so ${#label} would under-count it.
@@ -171,13 +197,14 @@ build_usage() {
   fi
 }
 
-# --- identity: model, directory, branch ------------------------------------
+# --- identity: model, directory, branch, diffstat ------------------------------------
 
 # Widths of everything but the path, including each item's leading space and
 # the brackets around the branch.
 ident_w=0
 [ -n "$model" ] && ident_w=$(( ident_w + ${#model} ))
 [ -n "$branch" ] && ident_w=$(( ident_w + 3 + ${#branch} ))
+[ -n "$diff_seg" ] && ident_w=$(( ident_w + 1 + diff_w ))
 
 # Folder icon (2 columns) plus its trailing space, and a leading space when
 # the model precedes it.
@@ -196,6 +223,7 @@ if [ -n "$short" ]; then
   ident_w=$(( ident_w + dir_pad + ${#short} ))
 fi
 [ -n "$branch" ] && ident="${ident} ${E}[33m[${branch}]${R}"
+[ -n "$diff_seg" ] && ident="${ident} ${diff_seg}"
 
 # --- usage segments ---------------------------------------------------------
 
