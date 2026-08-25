@@ -1,5 +1,5 @@
 #!/bin/sh
-# Version: 1.1.0
+# Version: 1.2.0
 # Claude Code status line: model · directory · git branch | context + plan usage bars.
 #
 # Receives a JSON blob describing the session on stdin. Claude Code exports the
@@ -11,6 +11,12 @@
 # git; everything else is shell built-ins.
 
 BAR_WIDTH=10
+# Stopwatch with U+FE0F: the variation selector requests emoji presentation,
+# which terminals following the Unicode width rules render as two columns.
+# Bare U+23F1 is East-Asian-Neutral and renders as one, so if the icon looks
+# narrow in your terminal, drop TIMER_ICON_W to 1 to keep the widths honest.
+TIMER_ICON=⏱️
+TIMER_ICON_W=2
 # Rate-limit bars run at 75% of the context bar (rounded up).
 RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
 
@@ -49,16 +55,17 @@ if [ -n "$JQ" ]; then
     , (.rate_limits.five_hour.resets_at | num)
     , (.rate_limits.seven_day.used_percentage | num)
     , (.rate_limits.seven_day.resets_at | num)
+    , (.cost.total_duration_ms | num)
     ] | join("")')
   IFS=$(printf '\037')
-  read -r model dir ctx ctx_used ctx_max h5 h5_at d7 d7_at <<EOF
+  read -r model dir ctx ctx_used ctx_max h5 h5_at d7 d7_at dur_ms <<EOF
 $fields
 EOF
   unset IFS
 else
   model=$(grep_str display_name)
   dir=$(grep_str current_dir)
-  ctx=""; ctx_used=""; ctx_max=""; h5=""; h5_at=""; d7=""; d7_at=""
+  ctx=""; ctx_used=""; ctx_max=""; h5=""; h5_at=""; d7=""; d7_at=""; dur_ms=""
 fi
 
 now=$(date +%s)
@@ -88,6 +95,19 @@ fmt_tokens() {
     fi
   elif [ "$n" -ge 1000 ]; then printf '%dk' $(( n / 1000 ))
   else printf '%d' "$n"
+  fi
+}
+
+# Elapsed wall-clock time, compact: 45s / 12m / 2h14m / 1d3h.
+fmt_duration() {
+  ms=${1%%.*}
+  [ -n "$ms" ] || return 0
+  [ "$ms" -ge 0 ] 2>/dev/null || return 0
+  secs=$(( ms / 1000 ))
+  if [ "$secs" -ge 86400 ]; then printf '%dd%dh' $(( secs / 86400 )) $(( secs % 86400 / 3600 ))
+  elif [ "$secs" -ge 3600 ]; then printf '%dh%dm' $(( secs / 3600 )) $(( secs % 3600 / 60 ))
+  elif [ "$secs" -ge 60 ]; then printf '%dm' $(( secs / 60 ))
+  else printf '%ds' "$secs"
   fi
 }
 
@@ -187,6 +207,16 @@ build_usage '🧠 ' 3 "$ctx" "$BAR_WIDTH" '' "$ctx_of"; ctx_seg=$SEG ctx_w=$SEGW
 build_usage '5h ' 3 "$h5" "$RATE_BAR_WIDTH" "$h5_at" ''; h5_seg=$SEG h5_w=$SEGW
 build_usage 'wk ' 3 "$d7" "$RATE_BAR_WIDTH" "$d7_at" ''; d7_seg=$SEG d7_w=$SEGW
 
+# Session wall-clock time. Not a percentage, so it is built directly rather
+# than through build_usage. Icon width comes from TIMER_ICON_W rather than
+# ${#TIMER_ICON}, which counts characters, not display columns.
+elapsed=$(fmt_duration "$dur_ms")
+time_seg='' time_w=0
+if [ -n "$elapsed" ]; then
+  time_seg="${DIM}${TIMER_ICON} ${R}${elapsed}"
+  time_w=$(( TIMER_ICON_W + 1 + ${#elapsed} ))
+fi
+
 # --- pack segments into rows ------------------------------------------------
 
 line=$ident
@@ -214,5 +244,6 @@ place() {
 place "$ctx_seg" "$ctx_w"
 place "$h5_seg" "$h5_w"
 place "$d7_seg" "$d7_w"
+place "$time_seg" "$time_w"
 
 [ -n "$line" ] && printf '%s\n' "$line"
