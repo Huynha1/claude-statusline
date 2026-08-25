@@ -6,16 +6,16 @@ limits — with progress bars that recolor as they fill and reflow onto extra ro
 when the terminal is too narrow.
 
 ```
-~/projects/api  main  [Opus 5] | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d
+Opus 5 📁 ~/projects/api [main] | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d
 ```
 
 ## What it shows
 
 | Segment | Meaning |
 |---|---|
-| `~/projects/api` | Current directory, `$HOME` collapsed to `~` |
-| `main` | Git branch, when inside a repo |
-| `[Opus 5]` | Active model — updates live when you switch with `/model` |
+| `Opus 5` | Active model — updates live when you switch with `/model` |
+| `📁 ~/projects/api` | Current directory, `$HOME` collapsed to `~` |
+| `[main]` | Git branch, when inside a repo |
 | `🧠 … 28% (284k/1M)` | Context window used, with token counts against the model's window |
 | `5h … 24%·2h` | Rolling 5-hour rate limit, and time until it resets |
 | `wk … 61%·3d` | Rolling 7-day rate limit, and time until it resets |
@@ -55,7 +55,7 @@ does not fit moves to its own row instead of being clipped:
 
 ```
 # 70 columns
-~/projects/api  main  [Opus 5] | 🧠 ███░░░░░░░ 28% (284k/1M)
+Opus 5 📁 ~/projects/api [main] | 🧠 ███░░░░░░░ 28% (284k/1M)
 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d
 ```
 

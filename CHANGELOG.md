@@ -3,6 +3,17 @@
 All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-08-25
+
+### Changed
+- Reordered the identity segment to lead with the model: `Opus 5 📁 ~/path [main]`.
+- Dropped the brackets around the model name and put them around the git branch.
+- Added a 📁 icon before the directory.
+
+Width accounting was updated to match — the folder icon is one character but two
+terminal columns, so it is counted rather than measured, and path truncation
+still keeps the model and branch visible at narrow widths.
+
 ## [1.0.0] - 2026-08-25
 
 Initial release.
@@ -22,4 +33,5 @@ Initial release.
 - Graceful degradation when `jq` is unavailable, and when `rate_limits` or
   individual fields are missing from the payload.
 
+[1.1.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.0.0

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Version: 1.0.0
-# Claude Code status line: directory · git branch · model | context + plan usage bars.
+# Version: 1.1.0
+# Claude Code status line: model · directory · git branch | context + plan usage bars.
 #
 # Receives a JSON blob describing the session on stdin. Claude Code exports the
 # terminal size as COLUMNS/LINES (it captures our stdout, so tput can't see the
@@ -151,20 +151,31 @@ build_usage() {
   fi
 }
 
-# --- identity: directory, branch, model ------------------------------------
+# --- identity: model, directory, branch ------------------------------------
 
+# Widths of everything but the path, including each item's leading space and
+# the brackets around the branch.
 ident_w=0
-[ -n "$branch" ] && ident_w=$(( ident_w + 1 + ${#branch} ))
-[ -n "$model" ] && ident_w=$(( ident_w + 3 + ${#model} ))
+[ -n "$model" ] && ident_w=$(( ident_w + ${#model} ))
+[ -n "$branch" ] && ident_w=$(( ident_w + 3 + ${#branch} ))
+
+# Folder icon (2 columns) plus its trailing space, and a leading space when
+# the model precedes it.
+dir_pad=3
+[ -n "$model" ] && dir_pad=$(( dir_pad + 1 ))
 
 # The path yields first when the identity alone can't fit.
-trim_left "$short" $(( cols - ident_w ))
+trim_left "$short" $(( cols - ident_w - dir_pad ))
 short=$OUT
 
-ident="${E}[36m${short}${R}"
-ident_w=$(( ident_w + ${#short} ))
-[ -n "$branch" ] && ident="${ident} ${E}[33m${branch}${R}"
-[ -n "$model" ] && ident="${ident} ${E}[94m[${model}]${R}"
+ident=''
+[ -n "$model" ] && ident="${E}[94m${model}${R}"
+if [ -n "$short" ]; then
+  [ -n "$ident" ] && ident="${ident} "
+  ident="${ident}📁 ${E}[36m${short}${R}"
+  ident_w=$(( ident_w + dir_pad + ${#short} ))
+fi
+[ -n "$branch" ] && ident="${ident} ${E}[33m[${branch}]${R}"
 
 # --- usage segments ---------------------------------------------------------
 
