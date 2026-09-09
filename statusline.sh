@@ -1,5 +1,5 @@
 #!/bin/sh
-# Version: 1.3.0
+# Version: 1.4.0
 # Claude Code status line: model · directory · git branch | context + plan usage bars.
 #
 # Receives a JSON blob describing the session on stdin. Claude Code exports the
@@ -19,6 +19,14 @@ TIMER_ICON=⏱️
 TIMER_ICON_W=2
 DIFF_ICON=📝
 DIFF_ICON_W=2
+PORT_ICON=🌐
+PORT_ICON_W=2
+# Listening processes worth surfacing. Matched against the full command name
+# with a version suffix allowed, since runtimes report themselves as python3.9,
+# php8.2 and the like. Dev servers show up; Discord, AirPlay and friends do not.
+PORT_CMDS='node|next-server|deno|bun|python|python3|ruby|rails|puma|unicorn|php|java|dotnet|cargo|air|uvicorn|gunicorn|daphne|vite|webpack|esbuild|http-server|serve|caddy|hugo|jekyll|rustc|elixir|beam.smp'
+# How many ports to name before collapsing the rest into a +N.
+PORT_MAX=4
 # Rate-limit bars run at 75% of the context bar (rounded up).
 RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
 
@@ -225,6 +233,32 @@ fi
 [ -n "$branch" ] && ident="${ident} ${E}[33m[${branch}]${R}"
 [ -n "$diff_seg" ] && ident="${ident} ${diff_seg}"
 
+# --- listening dev servers --------------------------------------------------
+
+# Anything a dev runtime is listening on, whoever started it. Deliberately not
+# limited to this session's children: a server left over from an earlier session
+# is reparented to init, and that orphan is exactly the one worth remembering.
+port_seg='' port_w=0
+if command -v lsof >/dev/null 2>&1; then
+  ports=$(lsof -nP +c 0 -iTCP -sTCP:LISTEN 2>/dev/null \
+    | awk -v re="^($PORT_CMDS)[0-9._-]*$" 'NR > 1 && $1 ~ re { n = split($9, a, ":"); print a[n] }' \
+    | sort -un)
+  if [ -n "$ports" ]; then
+    shown='' count=0 extra=0
+    for prt in $ports; do
+      count=$(( count + 1 ))
+      if [ "$count" -le "$PORT_MAX" ]; then
+        shown="${shown}${shown:+ }${prt}"
+      else
+        extra=$(( extra + 1 ))
+      fi
+    done
+    [ "$extra" -gt 0 ] && shown="${shown} +${extra}"
+    port_seg="${DIM}${PORT_ICON} ${R}${E}[36m${shown}${R}"
+    port_w=$(( PORT_ICON_W + 1 + ${#shown} ))
+  fi
+fi
+
 # --- usage segments ---------------------------------------------------------
 
 ctx_of=''
@@ -256,7 +290,12 @@ place() {
   seg=$1 w=$2
   [ -n "$seg" ] || return 0
 
-  if [ "$after_ident" = 1 ]; then sep="${DIM}|${R}"; else sep="${DIM}-${R}"; fi
+  # $3 forces a separator; otherwise "|" divides the groups and "-" divides
+  # segments within one.
+  if [ -n "$3" ]; then sep="${DIM}$3${R}"
+  elif [ "$after_ident" = 1 ]; then sep="${DIM}|${R}"
+  else sep="${DIM}-${R}"
+  fi
 
   if [ "$line_w" -eq 0 ]; then
     line=$seg; line_w=$w
@@ -273,5 +312,6 @@ place "$ctx_seg" "$ctx_w"
 place "$h5_seg" "$h5_w"
 place "$d7_seg" "$d7_w"
 place "$time_seg" "$time_w"
+place "$port_seg" "$port_w" "|"
 
 [ -n "$line" ] && printf '%s\n' "$line"

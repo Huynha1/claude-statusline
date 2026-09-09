@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-09-09
+
+### Added
+- Listening dev servers (`🌐 3000 5173`) — ports held by a dev runtime, sorted
+  numerically, collapsing to `+N` past `PORT_MAX`.
+- `PORT_ICON` / `PORT_ICON_W` / `PORT_CMDS` / `PORT_MAX` constants.
+- `place` takes an optional third argument to force a segment's separator.
+
+### Changed
+- The ports section is divided from the session telemetry with `|` rather than
+  `-`, so the line reads as three groups: where you are, session usage, what is
+  running.
+
+### Notes
+- Ports are not filtered to this session's descendants on purpose. A server that
+  outlives the session that started it is reparented to init, so an ancestry
+  filter would hide the orphan that most deserves surfacing.
+- Command names are matched with a trailing version suffix allowed — runtimes
+  report themselves as `python3.9` or `php8.2`, and an exact match silently
+  missed them.
+- The scan adds roughly 20 ms to a render that otherwise costs about 55 ms.
+
 ## [1.3.0] - 2026-08-25
 
 ### Added
@@ -67,6 +89,7 @@ Initial release.
 - Graceful degradation when `jq` is unavailable, and when `rate_limits` or
   individual fields are missing from the payload.
 
+[1.4.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Huynha1/claude-statusline/releases/tag/v1.1.0

@@ -6,7 +6,7 @@ limits — with progress bars that recolor as they fill and reflow onto extra ro
 when the terminal is too narrow.
 
 ```
-Opus 5 📁 ~/projects/api [main] 📝 3 +42 -8 | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d - ⏱️ 2h14m
+Opus 5 📁 ~/projects/api [main] 📝 3 +42 -8 | 🧠 ███░░░░░░░ 28% (284k/1M) - 5h ██░░░░░░ 24%·2h - wk █████░░░ 61%·3d - ⏱️ 2h14m | 🌐 3000 5173
 ```
 
 ## What it shows
@@ -21,7 +21,9 @@ Opus 5 📁 ~/projects/api [main] 📝 3 +42 -8 | 🧠 ███░░░░░�
 | `5h … 24%·2h` | Rolling 5-hour rate limit, and time until it resets |
 | `wk … 61%·3d` | Rolling 7-day rate limit, and time until it resets |
 | `⏱️ 2h14m` | Wall-clock time since the session started |
+| `🌐 3000 5173` | Ports a dev server is listening on, whoever started it |
 
+The `|` divides three groups — where you are, session usage, what is running.
 Bars and percentages share a fill-based color: green under 35%, yellow to 59%,
 orange to 84%, red at 85%+.
 
@@ -78,7 +80,12 @@ RATE_BAR_WIDTH=$(( (BAR_WIDTH * 3 + 2) / 4 ))
 Color thresholds live in `build_usage`; the segment order is the `place`
 calls at the bottom of the file.
 
-`DIFF_ICON` / `DIFF_ICON_W` do the same for the diffstat glyph.
+`DIFF_ICON` / `DIFF_ICON_W` do the same for the diffstat glyph, and
+`PORT_ICON` / `PORT_ICON_W` for the listening-ports glyph.
+
+`PORT_CMDS` is the list of process names that count as a dev server, matched
+with a version suffix allowed so `python3.9` and `php8.2` are caught. `PORT_MAX`
+is how many ports get named before the rest collapse into a `+N`.
 
 `TIMER_ICON` / `TIMER_ICON_W` set the session-timer glyph and how many columns
 it occupies. The default `⏱️` is `U+23F1 U+FE0F` — the variation selector
@@ -104,6 +111,19 @@ one `date`, and shell built-ins for everything else.
 ## License
 
 MIT
+
+## Listening dev servers
+
+The `🌐` section lists ports that a dev runtime is listening on — a forgotten
+`npm run dev` from three sessions ago shows up just as plainly as one you started
+a minute ago.
+
+It deliberately does **not** limit itself to processes this session started. A
+server outliving the session that launched it gets reparented to init, so
+filtering by ancestry would hide exactly the orphan worth remembering.
+
+The scan is one `lsof` call and costs roughly 20 ms of the render's ~75 ms. To
+turn it off, set `PORT_CMDS` to a name nothing matches.
 
 ## Releases
 
